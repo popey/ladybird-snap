@@ -1,0 +1,263 @@
+# Build from this directory with Snapcraft 9.2 or newer:
+#   snapcraft --use-lxd
+# Limit memory consumption, if needed:
+#   CRAFT_PARALLEL_BUILD_COUNT=4 snapcraft --use-lxd
+# The Store name is not required for a local build/install.
+name: ladybird
+title: Ladybird
+version: '2026.47.7'
+summary: An independent web browser with a new engine
+description: |
+  Ladybird is an independent web browser built from scratch, with its own
+  rendering engine and JavaScript engine.
+
+  This community-maintained snap builds the Ladybird alpha release from
+  source. Ladybird is under active development and is intended for developers
+  and early adopters.
+license: BSD-2-Clause
+website: https://ladybird.org
+source-code: https://github.com/LadybirdBrowser/ladybird
+base: core24
+grade: devel
+confinement: strict
+compression: lzo
+
+# Native builds only; the upstream distribution toolchain supports both.
+platforms:
+  amd64:
+  arm64:
+
+# The compositor scans standard GPU manifest directories while preparing its own
+# sandbox. Existing but unreadable directories make that setup fail with EACCES.
+# Keep configuration snap-local and expose the connected provider's manifests.
+layout:
+  /etc/vulkan:
+    bind: $SNAP/etc/vulkan
+  /usr/share/vulkan:
+    bind: $SNAP/gpu-2404/usr/share/vulkan
+  /etc/glvnd:
+    bind: $SNAP/etc/glvnd
+  /usr/share/glvnd:
+    bind: $SNAP/gpu-2404/usr/share/glvnd
+  /etc/egl:
+    bind: $SNAP/etc/egl
+  /usr/share/egl:
+    bind: $SNAP/gpu-2404/usr/share/egl
+
+apps:
+  ladybird:
+    command: usr/bin/ladybird-launch
+    desktop: usr/share/applications/org.ladybird.Ladybird.desktop
+    # Qt is built by Ladybird's vcpkg manifest. Only share the GPU runtime.
+    extensions: [gpu]
+    environment:
+      LD_LIBRARY_PATH: $SNAP/usr/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:$SNAP/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
+      XDG_DATA_DIRS: $SNAP/usr/share:/usr/local/share:/usr/share
+      FONTCONFIG_PATH: $SNAP/etc/fonts
+      FONTCONFIG_FILE: $SNAP/etc/fonts/snap-fonts.conf
+      XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
+      SSL_CERT_FILE: $SNAP/etc/ssl/certs/ca-certificates.crt
+      SSL_CERT_DIR: $SNAP/etc/ssl/certs
+    plugs:
+      - audio-playback
+      - browser-support
+      - desktop
+      - desktop-legacy
+      - home
+      - network
+      - network-bind
+      - opengl
+      - wayland
+      - x11
+
+# Ladybird uses Landlock/seccomp and a file broker, rather than Chromium's
+# namespace sandbox. Leave browser-support's privileged allow-sandbox flag at
+# its default; confirm confinement with a real launch before publishing.
+plugs:
+  desktop:
+    # Use a writable cache for the bundled fontconfig version. The desktop
+    # interface supplies host fonts; don't add a conflicting font-directory layout.
+    mount-host-font-cache: false
+
+parts:
+  ladybird:
+    plugin: nil
+    source: https://github.com/LadybirdBrowser/ladybird.git
+    source-type: git
+    source-tag: '2026.47.7'
+    source-depth: 1
+    build-packages:
+      - ca-certificates
+      - curl
+      - git
+      - patchelf
+      - python3
+    # Needed by the native-loader dependency check during prime.
+    build-snaps:
+      - core24
+      - mesa-2404
+    build-environment:
+      - CC: clang
+      - CXX: clang++
+      # These are the locations used by upstream's dependency installer.
+      - RUSTUP_HOME: /opt/rustup
+      - CARGO_HOME: /opt/cargo
+      - PATH: /opt/cargo/bin:$PATH
+      - VCPKG_DISABLE_METRICS: '1'
+      - VCPKG_MAX_CONCURRENCY: $CRAFT_PARALLEL_BUILD_COUNT
+      - CARGO_BUILD_JOBS: $CRAFT_PARALLEL_BUILD_COUNT
+    stage-packages:
+      - ca-certificates
+      - fontconfig-config
+      - fonts-dejavu-core
+      - fonts-liberation2
+      - fonts-noto-color-emoji
+      - libasound2t64
+      - libatomic1
+      - libatspi2.0-0t64
+      - libdbus-1-3
+      - libegl1
+      - libgl1
+      - libglib2.0-0t64
+      - libglx0
+      - libopengl0
+      - libpulse0
+      - libstdc++6
+      - libudev1
+      - libvulkan1
+      - libwayland-client0
+      - libwayland-cursor0
+      - libwayland-egl1
+      - libx11-6
+      - libx11-xcb1
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-randr0
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-sync1
+      - libxcb-xfixes0
+      - libxcb-xinput0
+      - libxcb-xkb1
+      - libxi6
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libxrender1
+      - xkb-data
+    override-build: |
+      set -eu
+      cd "$CRAFT_PART_SRC"
+
+      # Guard against a moved release tag. Update this and both versions above
+      # together when packaging a newer release.
+      test "$(git rev-parse HEAD)" = 4e9acf4c02ca23239fe32224a303dcea4614562b
+
+      # Reuse the release's Ubuntu 24.04 CI setup inside the LXD build instance.
+      # It installs Clang 22, libstdc++ 14, recent CMake, Qt build prerequisites,
+      # and the checksum-verified Rust toolchain pinned by rust-toolchain.toml.
+      # Neither Ubuntu 24.04's default Qt nor its default CMake is new enough.
+      ./Meta/Docker/ci/install-build-dependencies.sh
+
+      if [ "$CRAFT_ARCH_BUILD_FOR" = arm64 ]; then
+        export VCPKG_FORCE_SYSTEM_BINARIES=1
+      fi
+
+      # This subcommand supports running as root (the normal LXD build user).
+      # The regular ladybird.py build command deliberately refuses root.
+      python3 Meta/ladybird.py vcpkg --preset Distribution
+
+      # The upstream source mirror can stall downloads for hours. Fetch from
+      # the original URLs instead, retaining vcpkg's hash verification and
+      # local binary cache. Upstream overwrites the environment variable during
+      # configuration, so setting it in build-environment would have no effect.
+      python3 - <<'PY'
+      from pathlib import Path
+      path = Path("Meta/CMake/environment.cmake")
+      lines = path.read_text().splitlines(keepends=True)
+      matches = [i for i, line in enumerate(lines)
+                 if line.lstrip().startswith("set(ENV{X_VCPKG_ASSET_SOURCES} ")]
+      if len(matches) != 1:
+          raise SystemExit("Upstream asset-cache configuration changed; review this patch")
+      lines[matches[0]] = '    set(ENV{X_VCPKG_ASSET_SOURCES} "clear")\n'
+      path.write_text("".join(lines))
+
+      # This release replaces the global job-pool property when adding cargo,
+      # accidentally removing link_pool. Append to the property instead so
+      # LAGOM_LINK_POOL_SIZE still limits concurrent, memory-heavy link jobs.
+      path = Path("Meta/CMake/rust_crate.cmake")
+      original = 'set_property(GLOBAL PROPERTY JOB_POOLS "${JOB_POOLS};cargo=1")'
+      replacement = 'set_property(GLOBAL APPEND PROPERTY JOB_POOLS cargo=1)'
+      contents = path.read_text()
+      if contents.count(original) == 1:
+          path.write_text(contents.replace(original, replacement, 1))
+      elif contents.count(replacement) != 1 or original in contents:
+          raise SystemExit("Upstream cargo job-pool definition changed; review this patch")
+      PY
+
+      cmake --preset Distribution -S . -B "$CRAFT_PART_BUILD" \
+        -DCMAKE_C_COMPILER=clang \
+        -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_BINDIR=bin \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_INSTALL_LIBEXECDIR=libexec \
+        -DCMAKE_INSTALL_DATADIR=share \
+        -DLADYBIRD_VERSION="$CRAFT_PROJECT_VERSION" \
+        -DLADYBIRD_BUILD_QT=ON \
+        -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF \
+        -DLADYBIRD_GENERATE_SYMBOL_FILES=OFF \
+        -DBUILD_TESTING=OFF \
+        -DENABLE_INSTALL_HEADERS=OFF \
+        -DLAGOM_LINK_POOL_SIZE=1
+      cmake --build "$CRAFT_PART_BUILD" --parallel "$CRAFT_PARALLEL_BUILD_COUNT"
+
+      # Use the upstream install components: this collects all helper processes,
+      # vcpkg shared libraries, Qt plugins, PDF.js, resources and license notices.
+      DESTDIR="$CRAFT_PART_INSTALL" cmake --install "$CRAFT_PART_BUILD" \
+        --strip --component ladybird_Runtime
+      DESTDIR="$CRAFT_PART_INSTALL" cmake --install "$CRAFT_PART_BUILD" \
+        --component ladybird_Freedesktop
+
+      # Snapcraft rewrites Exec for the exported desktop launcher. The explicit
+      # icon path lets it also copy the upstream SVG into the snap metadata.
+      sed -i \
+        -e 's|^Exec=Ladybird|Exec=ladybird|g' \
+        -e 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/scalable/apps/org.ladybird.Ladybird.svg|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/org.ladybird.Ladybird.desktop"
+
+      install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/doc/ladybird/LICENSE"
+      # ca-certificates' bundle is generated by a postinst script, which is not
+      # run when Snapcraft extracts stage-packages.
+      install -Dm644 /etc/ssl/certs/ca-certificates.crt \
+        "$CRAFT_PART_INSTALL/etc/ssl/certs/ca-certificates.crt"
+      install -Dm755 "$CRAFT_PROJECT_DIR/snap/local/ladybird-launch" \
+        "$CRAFT_PART_INSTALL/usr/bin/ladybird-launch"
+      install -Dm644 "$CRAFT_PROJECT_DIR/snap/local/snap-fonts.conf" \
+        "$CRAFT_PART_INSTALL/etc/fonts/snap-fonts.conf"
+
+      # Fail packaging early if upstream changes its executable/resource layout.
+      test -x "$CRAFT_PART_INSTALL/usr/bin/Ladybird"
+      for helper in AudioServer Compositor Hub ImageDecoder MediaServer RequestServer \
+          SystemProbe VideoDecoderServer WebContent WebRTCClient; do
+        test -x "$CRAFT_PART_INSTALL/usr/libexec/$helper"
+      done
+      test -d "$CRAFT_PART_INSTALL/usr/share/Lagom"
+      test -f "$CRAFT_PART_INSTALL/usr/Qt6/plugins/platforms/libqxcb.so"
+      test -f "$CRAFT_PART_INSTALL/usr/Qt6/plugins/platforms/libqwayland.so"
+    override-prime: |
+      craftctl default
+      mkdir -p "$CRAFT_PRIME/etc/vulkan/icd.d" \
+        "$CRAFT_PRIME/etc/vulkan/implicit_layer.d" \
+        "$CRAFT_PRIME/etc/vulkan/explicit_layer.d" \
+        "$CRAFT_PRIME/etc/glvnd/egl_vendor.d" \
+        "$CRAFT_PRIME/etc/egl/egl_external_platform.d"
+      # Ladybird strips LD_LIBRARY_PATH when spawning helpers. Each ELF needs
+      # relative paths to staged libraries and the GPU content mount instead.
+      python3 "$CRAFT_PROJECT_DIR/snap/local/set-runtime-paths.py" \
+        "$CRAFT_PRIME" --architecture "$CRAFT_ARCH_BUILD_FOR"
+      # Snapcraft's missing-library lints are warnings. Fail if the native
+      # loader needs any library from the build host instead of the runtime.
+      python3 "$CRAFT_PROJECT_DIR/snap/local/check-runtime.py" \
+        "$CRAFT_PRIME" --architecture "$CRAFT_ARCH_BUILD_FOR"

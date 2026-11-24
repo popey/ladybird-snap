@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+# Keep the profile and caches in writable, snap-owned locations.
+export XDG_CONFIG_HOME="$SNAP_USER_DATA/.config"
+export XDG_DATA_HOME="$SNAP_USER_DATA/.local/share"
+export XDG_CACHE_HOME="$SNAP_USER_COMMON/.cache"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+
+# snapd gives the app its own runtime directory; the desktop's sockets live
+# in its parent. Absolute Wayland socket paths are supported by libwayland.
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    case "${WAYLAND_DISPLAY:-}" in
+        ''|/*) ;;
+        *)
+            if [ -S "$XDG_RUNTIME_DIR/../$WAYLAND_DISPLAY" ]; then
+                export WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/../$WAYLAND_DISPLAY"
+            fi
+            ;;
+    esac
+    if [ -z "${PULSE_SERVER:-}" ] && [ -S "$XDG_RUNTIME_DIR/../pulse/native" ]; then
+        export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/../pulse/native"
+    fi
+fi
+
+# Prefer native Wayland, with X11 as a fallback. Leave explicit user choices alone.
+if [ -z "${QT_QPA_PLATFORM:-}" ]; then
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        export QT_QPA_PLATFORM='wayland;xcb'
+    else
+        export QT_QPA_PLATFORM=xcb
+    fi
+fi
+
+# Use the host desktop portal for file dialogs. The GPU extension has already
+# set up the graphics libraries; Ladybird locates its bundled Qt plugins itself.
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+exec "$SNAP/usr/bin/Ladybird" "$@"
