@@ -1,0 +1,17 @@
+# Generated packages must not enter Snapcraft's remote-build Git snapshot.
+*.snap
+*.assert
+
+# Local Snapcraft build output.
+/parts/
+/stage/
+/prime/
+/build/
+/.snapcraft/
+/artifacts/
+/.playwright-mcp/
+/snapcraft-*.txt
+
+# Python bytecode from packaging helpers.
+__pycache__/
+*.py[cod]

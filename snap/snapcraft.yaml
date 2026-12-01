@@ -5,7 +5,7 @@
 # The Store name is not required for a local build/install.
 name: ladybird
 title: Ladybird
-version: '2026.47.7'
+version: '2026.48.2'
 summary: An independent web browser with a new engine
 description: |
   Ladybird is an independent web browser built from scratch, with its own
@@ -84,7 +84,7 @@ parts:
     plugin: nil
     source: https://github.com/LadybirdBrowser/ladybird.git
     source-type: git
-    source-tag: '2026.47.7'
+    source-tag: '2026.48.2'
     source-depth: 1
     build-packages:
       - ca-certificates
@@ -152,7 +152,7 @@ parts:
 
       # Guard against a moved release tag. Update this and both versions above
       # together when packaging a newer release.
-      test "$(git rev-parse HEAD)" = 4e9acf4c02ca23239fe32224a303dcea4614562b
+      test "$(git rev-parse HEAD)" = 962a077f55ae063fd1e5ef529ac1c22a87972af5
 
       # Reuse the release's Ubuntu 24.04 CI setup inside the LXD build instance.
       # It installs Clang 22, libstdc++ 14, recent CMake, Qt build prerequisites,
@@ -168,8 +168,9 @@ parts:
       # The regular ladybird.py build command deliberately refuses root.
       python3 Meta/ladybird.py vcpkg --preset Distribution
 
-      # The upstream source mirror can stall downloads for hours. Fetch from
-      # the original URLs instead, retaining vcpkg's hash verification and
+      # The previous upstream source mirror stalled downloads for hours. Keep
+      # using original URLs until the replacement mirror has been tested here,
+      # retaining vcpkg's hash verification and
       # local binary cache. Upstream overwrites the environment variable during
       # configuration, so setting it in build-environment would have no effect.
       python3 - <<'PY'

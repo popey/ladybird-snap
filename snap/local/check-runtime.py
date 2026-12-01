@@ -65,6 +65,15 @@ def main():
     environment["LC_ALL"] = "C"
 
     failures = set()
+    # Since 2026.48.0 these are dlopen()ed instead of linked on Linux. An absent
+    # library would not appear in the loader's dependency list for a helper.
+    # Upstream's ladybird_Runtime component must install both, including SONAME
+    # symlinks. The ELF loop below checks their architecture and dependencies.
+    for library in ("libavcodec-ladybird", "libswresample-ladybird"):
+        candidates = list((root / "usr/lib").glob(f"{library}.so.*"))
+        sonames = [p for p in candidates if p.name.removeprefix(f"{library}.so.").isdigit()]
+        if not any(p.is_file() for p in sonames):
+            failures.add(f"Missing bundled runtime library SONAME: {library}.so.<major>")
     checked = 0
     for directory in ("usr/bin", "usr/libexec", "usr/lib", "usr/Qt6/plugins"):
         for path in sorted((root / directory).rglob("*")):
