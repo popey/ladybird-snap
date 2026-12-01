@@ -1,0 +1,209 @@
+name: Build and smoke test snap
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snap-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and review snap (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      # Ladybird builds Qt, LLVM dependencies, and its own browser engine.
+      # Keep memory use bounded on the standard GitHub runner.
+      CRAFT_PARALLEL_BUILD_COUNT: '2'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test smoke-test failure detection
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Lint workflow
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Make room for the source build
+        run: |
+          # Only unused SDKs on this disposable GitHub-hosted runner.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+          df -h /
+          free -h
+
+      - name: Build snap using LXD
+        uses: snapcore/action-build@v1
+        id: build
+        with:
+          snapcraft-args: --use-lxd --build-for=amd64
+
+      - name: Review snap
+        uses: diddlesnaps/snapcraft-review-action@v1
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          isClassic: 'false'
+
+      - name: Upload snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snap-amd64
+          path: ${{ steps.build.outputs.snap }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-amd64
+          path: ~/.local/state/snapcraft/log/
+          if-no-files-found: warn
+          retention-days: 14
+
+  smoke-test:
+    name: Smoke test (desktop, web page, restart)
+    runs-on: ubuntu-24.04
+    needs: build
+    timeout-minutes: 45
+    env:
+      VM_NAME: ladybird-test-vm
+      VM_SERIES: '24.04'
+      VM_CPUS: '2'
+      VM_MEM_GIB: '6'
+      VM_DISK_GIB: '20'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download snap artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: snap-amd64
+          path: built-snap
+
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup LXD
+        uses: canonical/setup-lxd@v0.1.1
+
+      - name: Setup ghvmctl
+        run: |
+          sudo snap install ghvmctl
+          sudo snap connect ghvmctl:lxd lxd:lxd
+
+      - name: Prepare desktop VM
+        id: vm
+        run: ghvmctl prepare
+
+      - name: Install snap and test helpers into VM
+        run: |
+          shopt -s nullglob
+          snaps=(built-snap/*.snap)
+          test "${#snaps[@]}" -eq 1
+          lxc file push "${snaps[0]}" "local:$VM_NAME/home/ubuntu/ladybird.snap"
+          lxc file push tests/smoke-browser.py "local:$VM_NAME/home/ubuntu/smoke-browser.py"
+          lxc file push snap/local/check-runtime.py "local:$VM_NAME/home/ubuntu/check-runtime.py"
+          ghvmctl exec -- sudo snap install --dangerous /home/ubuntu/ladybird.snap
+          if ! ghvmctl exec -- snap list mesa-2404; then
+            ghvmctl exec -- sudo snap install mesa-2404
+          fi
+          ghvmctl exec -- sudo snap connect ladybird:gpu-2404 mesa-2404:gpu-2404
+          ghvmctl exec -- snap connections ladybird
+
+      - name: Check installed runtime libraries
+        run: ghvmctl exec -- python3 /home/ubuntu/check-runtime.py /snap/ladybird/current --architecture amd64
+
+      - name: Launch confined browser and exercise a web page
+        run: |
+          ghvmctl snap-run ladybird
+          ghvmctl snap-is-running ladybird
+          ghvmctl exec -- python3 /home/ubuntu/smoke-browser.py first
+          ghvmctl snap-is-running ladybird
+          ghvmctl exec -- cp /home/ubuntu/ladybird.log /home/ubuntu/ladybird-smoke/first-launch.log
+
+      - name: Capture browser window and desktop
+        run: |
+          ghvmctl screenshot-full
+          ghvmctl screenshot-window
+
+      - name: Restart and verify saved browser data
+        run: |
+          ghvmctl snap-terminate ladybird
+          ghvmctl snap-run ladybird
+          ghvmctl exec -- python3 /home/ubuntu/smoke-browser.py restart
+          ghvmctl snap-is-running ladybird
+
+      - name: Capture browser after restart
+        run: |
+          ghvmctl screenshot-full
+          ghvmctl screenshot-window
+
+      - name: Collect runtime evidence
+        if: always() && steps.vm.outcome == 'success'
+        run: |
+          mkdir -p artifacts/smoke
+          lxc file pull -r "local:$VM_NAME/home/ubuntu/ladybird-smoke" artifacts/smoke/ || true
+          ghvmctl exec -- cat /home/ubuntu/ladybird.log > artifacts/smoke/ladybird.log 2>&1 || true
+          ghvmctl exec -- snap connections ladybird > artifacts/smoke/connections.txt 2>&1 || true
+          ghvmctl exec -- sudo journalctl -k --no-pager > artifacts/smoke/kernel.log 2>&1 || true
+          ghvmctl exec -- journalctl --user --no-pager > artifacts/smoke/session.log 2>&1 || true
+
+      - name: Capture desktop on failure
+        if: failure() && steps.vm.outcome == 'success'
+        continue-on-error: true
+        run: ghvmctl screenshot-full
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-evidence
+          path: |
+            ~/ghvmctl-screenshots/
+            artifacts/smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop test browser
+        if: always() && steps.vm.outcome == 'success'
+        continue-on-error: true
+        run: ghvmctl snap-terminate ladybird
+
+  report:
+    name: Link smoke-test evidence on PR
+    needs: smoke-test
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      # No checkout or execution of PR code in the job with a writable token.
+      - name: Comment on PR with evidence link
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: `### Ladybird snap smoke test passed\n\nBuilt and reviewed the AMD64 snap, launched it under confinement in a desktop VM, loaded a test page, and checked cookies/local storage after restarting. Screenshots and logs are in the \`smoke-test-evidence\` artifact on the [run](${runUrl}).`
+            });
