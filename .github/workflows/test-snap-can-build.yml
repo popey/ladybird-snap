@@ -78,7 +78,9 @@ jobs:
     timeout-minutes: 45
     env:
       VM_NAME: ladybird-test-vm
-      VM_SERIES: '24.04'
+      # ghvmctl's supported default supplies the ydotoold screenshot daemon.
+      # Noble's ydotool 0.1.8 package only provides the client.
+      VM_SERIES: '26.04'
       VM_CPUS: '2'
       VM_MEM_GIB: '6'
       VM_DISK_GIB: '20'
