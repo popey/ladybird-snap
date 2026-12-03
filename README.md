@@ -1,0 +1,126 @@
+# Ladybird snap
+
+[![Build and smoke test snap](https://github.com/popey/ladybird-snap/actions/workflows/test-snap-can-build.yml/badge.svg)](https://github.com/popey/ladybird-snap/actions/workflows/test-snap-can-build.yml)
+
+Community-maintained snap packaging for [Ladybird](https://ladybird.org), an
+independent web browser with its own rendering and JavaScript engines. This
+repository builds the browser from a pinned upstream release, including its Qt
+dependencies. It is not an official Ladybird distribution.
+
+Ladybird is alpha software intended for developers and early adopters. The snap
+uses strict confinement and the `core24` base. The recipe supports native
+`amd64` and `arm64` builds; CI currently builds and runs the `amd64` snap.
+
+## Install
+
+The published `amd64` build is available on the Snap Store's edge channel:
+
+```sh
+sudo snap install ladybird --edge
+snap run ladybird
+```
+
+Store installations receive updates through snapd. To request an update manually:
+
+```sh
+sudo snap refresh ladybird --edge
+```
+
+The launcher keeps profile data in `$SNAP_USER_DATA` and caches in
+`$SNAP_USER_COMMON`. File dialogs use the desktop's portal service. Graphics
+libraries come from the `mesa-2404` content snap.
+
+## Build locally
+
+Install Snapcraft 9.2 or newer and configure LXD for your user. See the
+[Snapcraft LXD setup instructions](https://ubuntu.com/docs/snapcraft/9/how-to/set-up-snapcraft/#install-lxd).
+Clone the repository and build from its root:
+
+```sh
+git clone https://github.com/popey/ladybird-snap.git
+cd ladybird-snap
+snapcraft --use-lxd
+```
+
+A first build compiles Qt and many other dependencies as well as Ladybird, so
+allow several hours and substantial free disk space. Reduce parallel compilation
+on machines with limited memory:
+
+```sh
+CRAFT_PARALLEL_BUILD_COUNT=2 snapcraft --use-lxd
+```
+
+Re-running the build reuses the existing LXD build state. Use
+`snapcraft clean --use-lxd` when you specifically need a clean rebuild; this
+discards that work.
+
+Snapcraft writes a `.snap` file into the repository root. Install the matching
+architecture's file with `sudo snap install --dangerous ./<filename>.snap`, then
+run `snap run ladybird`. Here `--dangerous` allows a locally built, unsigned
+package; the app still runs under strict confinement.
+
+## Build on Launchpad
+
+Commit your packaging changes first, then run this from the repository root:
+
+```sh
+snapcraft remote-build --build-for=amd64,arm64 --launchpad-accept-public-upload
+```
+
+This uploads the source snapshot publicly and requests native builds for both
+architectures. Follow Snapcraft's authentication prompts and build links. Remote
+builds do not publish to the Snap Store automatically.
+
+## Tests and CI
+
+[The workflow](.github/workflows/test-snap-can-build.yml) runs on pull requests,
+pushes to `main`, and manual dispatch. It:
+
+1. Runs the smoke-test helper's unit tests and lints the workflow.
+2. Builds the `amd64` snap with `snapcraft --use-lxd` and runs snap-review.
+3. Installs it under strict confinement in a fresh Ubuntu desktop VM and checks
+   the installed ELF architectures and runtime library dependencies.
+4. Launches the browser, loads a local HTTP test page, and checks JavaScript,
+   fetch, cookies, and local storage. After restarting, it verifies that the
+   cookie and local storage persist.
+5. Uploads the snap, build logs, screenshots, and runtime evidence to the
+   workflow run's artifacts.
+
+The desktop test needs KVM and LXD and runs through
+[ghvmctl](https://github.com/snapcrafters/ghvmctl). It does not yet cover ARM64 execution,
+HTTPS, video playback, or file chooser interactions. CI does not publish snaps.
+
+Run the fast checks locally with Python 3 and Docker:
+
+```sh
+python3 -m unittest discover -s tests -v
+docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+```
+
+## Packaging and release updates
+
+The build recipe is [snap/snapcraft.yaml](snap/snapcraft.yaml). To update Ladybird,
+change `version`, `source-tag`, and the expected source commit in `override-build`
+together. Review the [upstream releases](https://github.com/LadybirdBrowser/ladybird/releases)
+and [build instructions](https://github.com/LadybirdBrowser/ladybird/blob/master/Documentation/BuildInstructionsLadybird.md),
+then check that the packaging patches, helper executables, Qt plugins, and
+runtime libraries still match the release. Require a successful build, review,
+and desktop smoke test before publishing.
+
+The recipe documents the source patches and graphics layouts. The helpers in
+[snap/local](snap/local) set relative runtime library paths and reject missing
+or wrong-architecture libraries, including dependencies of the browser's helper
+processes.
+
+[The bundled PCRE2 metadata](snap/local/vcpkg-downloads/pcre2-pcre2-10.49-sljit-gitlink.json)
+avoids an unauthenticated GitHub API request that returned HTTP 403 in CI. It is
+the GitHub response identifying PCRE2 10.49's SLJIT submodule, with the exact
+SHA-512 expected by the pinned vcpkg port. The recipe seeds the download cache;
+vcpkg still verifies this file and both source archives. When updating PCRE2 or
+vcpkg, check whether this workaround is still needed and update or remove the
+cached file and its install command together. Do not disable checksum checks.
+
+For packaging problems, [open an issue here](https://github.com/popey/ladybird-snap/issues)
+with the snap version, architecture, terminal output, and relevant CI link.
+Ladybird browser development happens in the
+[upstream repository](https://github.com/LadybirdBrowser/ladybird).
