@@ -168,6 +168,14 @@ parts:
       # The regular ladybird.py build command deliberately refuses root.
       python3 Meta/ladybird.py vcpkg --preset Distribution
 
+      # PCRE2's port otherwise calls the unauthenticated GitHub API to resolve
+      # its SLJIT submodule, which returned HTTP 403 on a shared CI runner.
+      # Seed only that immutable metadata response; vcpkg still checks its
+      # pinned SHA512 and downloads/verifies the source archives normally.
+      install -Dm644 \
+        "$CRAFT_PROJECT_DIR/snap/local/vcpkg-downloads/pcre2-pcre2-10.49-sljit-gitlink.json" \
+        "Build/vcpkg-distribution/downloads/pcre2-pcre2-10.49-sljit-gitlink.json"
+
       # The previous upstream source mirror stalled downloads for hours. Keep
       # using original URLs until the replacement mirror has been tested here,
       # retaining vcpkg's hash verification and
