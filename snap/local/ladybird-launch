@@ -35,4 +35,4 @@ fi
 # Use the host desktop portal for file dialogs. The GPU extension has already
 # set up the graphics libraries; Ladybird locates its bundled Qt plugins itself.
 export QT_QPA_PLATFORMTHEME=xdgdesktopportal
-exec "$SNAP/usr/bin/Ladybird" "$@"
+exec "$SNAP/usr/bin/ladybird" "$@"

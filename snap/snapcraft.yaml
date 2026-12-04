@@ -5,7 +5,7 @@
 # The Store name is not required for a local build/install.
 name: ladybird
 title: Ladybird
-version: '2026.48.2'
+version: '2026.49.0'
 summary: An independent web browser with a new engine
 description: |
   Ladybird is an independent web browser built from scratch, with its own
@@ -84,7 +84,7 @@ parts:
     plugin: nil
     source: https://github.com/LadybirdBrowser/ladybird.git
     source-type: git
-    source-tag: '2026.48.2'
+    source-tag: '2026.49.0'
     source-depth: 1
     build-packages:
       - ca-certificates
@@ -121,6 +121,8 @@ parts:
       - libglib2.0-0t64
       - libglx0
       - libopengl0
+      # CameraServer links PipeWire on Linux starting with 2026.49.0.
+      - libpipewire-0.3-0t64
       - libpulse0
       - libstdc++6
       - libudev1
@@ -152,7 +154,7 @@ parts:
 
       # Guard against a moved release tag. Update this and both versions above
       # together when packaging a newer release.
-      test "$(git rev-parse HEAD)" = 962a077f55ae063fd1e5ef529ac1c22a87972af5
+      test "$(git rev-parse HEAD)" = 3165fa15b252ae1c68c7ff9a24f06e8b9107a6f6
 
       # Reuse the release's Ubuntu 24.04 CI setup inside the LXD build instance.
       # It installs Clang 22, libstdc++ 14, recent CMake, Qt build prerequisites,
@@ -167,14 +169,6 @@ parts:
       # This subcommand supports running as root (the normal LXD build user).
       # The regular ladybird.py build command deliberately refuses root.
       python3 Meta/ladybird.py vcpkg --preset Distribution
-
-      # PCRE2's port otherwise calls the unauthenticated GitHub API to resolve
-      # its SLJIT submodule, which returned HTTP 403 on a shared CI runner.
-      # Seed only that immutable metadata response; vcpkg still checks its
-      # pinned SHA512 and downloads/verifies the source archives normally.
-      install -Dm644 \
-        "$CRAFT_PROJECT_DIR/snap/local/vcpkg-downloads/pcre2-pcre2-10.49-sljit-gitlink.json" \
-        "Build/vcpkg-distribution/downloads/pcre2-pcre2-10.49-sljit-gitlink.json"
 
       # The previous upstream source mirror stalled downloads for hours. Keep
       # using original URLs until the replacement mirror has been tested here,
@@ -232,7 +226,6 @@ parts:
       # Snapcraft rewrites Exec for the exported desktop launcher. The explicit
       # icon path lets it also copy the upstream SVG into the snap metadata.
       sed -i \
-        -e 's|^Exec=Ladybird|Exec=ladybird|g' \
         -e 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/scalable/apps/org.ladybird.Ladybird.svg|' \
         "$CRAFT_PART_INSTALL/usr/share/applications/org.ladybird.Ladybird.desktop"
 
@@ -247,10 +240,9 @@ parts:
         "$CRAFT_PART_INSTALL/etc/fonts/snap-fonts.conf"
 
       # Fail packaging early if upstream changes its executable/resource layout.
-      test -x "$CRAFT_PART_INSTALL/usr/bin/Ladybird"
-      for helper in AudioServer Compositor Hub ImageDecoder MediaServer RequestServer \
-          SystemProbe VideoDecoderServer WebContent WebRTCClient; do
-        test -x "$CRAFT_PART_INSTALL/usr/libexec/$helper"
+      test -x "$CRAFT_PART_INSTALL/usr/bin/ladybird"
+      for helper in audio camera gpu hub image media net probe video render webrtc; do
+        test -x "$CRAFT_PART_INSTALL/usr/libexec/ladybird-$helper"
       done
       test -d "$CRAFT_PART_INSTALL/usr/share/Lagom"
       test -f "$CRAFT_PART_INSTALL/usr/Qt6/plugins/platforms/libqxcb.so"
