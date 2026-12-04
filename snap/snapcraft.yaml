@@ -61,6 +61,8 @@ apps:
     plugs:
       - audio-playback
       - browser-support
+      # Optional: users connect this explicitly; no auto-connection requested.
+      - camera
       - desktop
       - desktop-legacy
       - home

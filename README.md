@@ -37,9 +37,19 @@ adds passkeys, camera capture, origin-private file storage, and Linux VA-API
 decoding, alongside rendering and stability improvements. Hardware video decoding
 uses the Mesa content snap and still needs testing on real GPUs.
 
-Camera capture and passkeys are not yet validated under snap confinement. The
-Linux camera backend connects directly to PipeWire; camera portal integration is
-still needed for this package. Linux passkeys use the desktop Secret Service,
+The snap declares the optional `camera` interface, which is disconnected by
+default. Users can grant or revoke camera device access explicitly:
+
+```sh
+sudo snap connect ladybird:camera
+sudo snap disconnect ladybird:camera
+```
+
+Camera capture and passkeys are not yet validated under snap confinement.
+Connecting `camera` grants camera device access, but does not by itself provide
+access to the host PipeWire service used by Ladybird's Linux camera backend.
+Camera portal integration is still needed for this package.
+Linux passkeys use the desktop Secret Service,
 while USB keys and phone authentication need device or Bluetooth access that the
 snap does not currently request. These features need further integration before
 they can be advertised as supported by the snap.
