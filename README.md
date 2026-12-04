@@ -30,6 +30,30 @@ The launcher keeps profile data in `$SNAP_USER_DATA` and caches in
 `$SNAP_USER_COMMON`. File dialogs use the desktop's portal service. Graphics
 libraries come from the `mesa-2404` content snap.
 
+### New upstream features and snap limitations
+
+[Ladybird 2026.49.0](https://github.com/LadybirdBrowser/ladybird/releases/tag/2026.49.0)
+adds passkeys, camera capture, origin-private file storage, and Linux VA-API
+decoding, alongside rendering and stability improvements. Hardware video decoding
+uses the Mesa content snap and still needs testing on real GPUs.
+
+The snap declares the optional `camera` interface, which is disconnected by
+default. Users can grant or revoke camera device access explicitly:
+
+```sh
+sudo snap connect ladybird:camera
+sudo snap disconnect ladybird:camera
+```
+
+Camera capture and passkeys are not yet validated under snap confinement.
+Connecting `camera` grants camera device access, but does not by itself provide
+access to the host PipeWire service used by Ladybird's Linux camera backend.
+Camera portal integration is still needed for this package.
+Linux passkeys use the desktop Secret Service,
+while USB keys and phone authentication need device or Bluetooth access that the
+snap does not currently request. These features need further integration before
+they can be advertised as supported by the snap.
+
 ## Build locally
 
 Install Snapcraft 9.2 or newer and configure LXD for your user. See the
@@ -112,13 +136,9 @@ The recipe documents the source patches and graphics layouts. The helpers in
 or wrong-architecture libraries, including dependencies of the browser's helper
 processes.
 
-[The bundled PCRE2 metadata](snap/local/vcpkg-downloads/pcre2-pcre2-10.49-sljit-gitlink.json)
-avoids an unauthenticated GitHub API request that returned HTTP 403 in CI. It is
-the GitHub response identifying PCRE2 10.49's SLJIT submodule, with the exact
-SHA-512 expected by the pinned vcpkg port. The recipe seeds the download cache;
-vcpkg still verifies this file and both source archives. When updating PCRE2 or
-vcpkg, check whether this workaround is still needed and update or remove the
-cached file and its install command together. Do not disable checksum checks.
+Ladybird 2026.49.0's vcpkg baseline uses the PCRE2 release archive containing its
+SLJIT sources. This removes the GitHub API lookup that previously failed with
+HTTP 403, so the earlier cached-metadata workaround is no longer needed.
 
 For packaging problems, [open an issue here](https://github.com/popey/ladybird-snap/issues)
 with the snap version, architecture, terminal output, and relevant CI link.
