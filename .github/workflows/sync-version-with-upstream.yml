@@ -57,9 +57,18 @@ jobs:
       # GITHUB_TOKEN cannot start unattended pull_request runs. Dispatch is
       # explicitly supported and places CI checks on the update branch's commit.
       - name: Build and smoke test the updated snap
-        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        if: steps.pr.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           UPDATE_BRANCH: auto-update-${{ steps.latest.outputs.version }}
-        run: gh workflow run test-snap-can-build.yml --ref "$UPDATE_BRANCH"
+          UPDATE_COMMIT: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: |
+          # Also recover if an earlier sync created the PR but dispatch failed.
+          # Existing runs (including failures) are left for the reviewer to retry.
+          runs=$(gh run list --workflow test-snap-can-build.yml \
+            --branch "$UPDATE_BRANCH" --commit "$UPDATE_COMMIT" \
+            --event workflow_dispatch --limit 1 --json databaseId --jq 'length')
+          if [ "$runs" -eq 0 ]; then
+            gh workflow run test-snap-can-build.yml --ref "$UPDATE_BRANCH"
+          fi
