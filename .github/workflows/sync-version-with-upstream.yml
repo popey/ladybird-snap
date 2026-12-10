@@ -1,9 +1,8 @@
 name: Sync version with upstream
 
 on:
-  schedule:
-    - cron: '0 10 * * *'
-  workflow_dispatch:
+  push:
+    branches: [test/release-automation]
 
 permissions:
   contents: write
@@ -25,11 +24,18 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
+      - name: Checkout updater under test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .automation-test
+          persist-credentials: false
+
       - name: Update release version, source tag and commit pin
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/update-release.py
+        run: python3 .automation-test/.github/scripts/update-release.py
 
       - name: Create release pull request
         if: steps.latest.outputs.changed == 'true'
