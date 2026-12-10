@@ -1,0 +1,65 @@
+name: Sync version with upstream
+
+on:
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: sync-upstream-release
+  cancel-in-progress: false
+
+jobs:
+  sync-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Update release version, source tag and commit pin
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/update-release.py
+
+      - name: Create release pull request
+        if: steps.latest.outputs.changed == 'true'
+        id: pr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          add-paths: snap/snapcraft.yaml
+          branch: auto-update-${{ steps.latest.outputs.version }}
+          delete-branch: true
+          commit-message: Update Ladybird to ${{ steps.latest.outputs.version }}
+          title: Update Ladybird to ${{ steps.latest.outputs.version }}
+          body: |
+            Update Ladybird from `${{ steps.latest.outputs.previous }}` to `${{ steps.latest.outputs.version }}`.
+
+            Updates the snap version, source tag and pinned source commit together.
+            Source commit: `${{ steps.latest.outputs.commit }}`.
+
+            [Upstream release](https://github.com/LadybirdBrowser/ladybird/releases/tag/${{ steps.latest.outputs.version }})
+
+            The updater explicitly dispatches the build and desktop smoke-test workflow on this branch.
+            [Build results and artifacts](https://github.com/${{ github.repository }}/actions/workflows/test-snap-can-build.yml?query=branch%3Aauto-update-${{ steps.latest.outputs.version }})
+            Require a successful build, snap review and desktop smoke test before merging.
+
+      # GITHUB_TOKEN cannot start unattended pull_request runs. Dispatch is
+      # explicitly supported and places CI checks on the update branch's commit.
+      - name: Build and smoke test the updated snap
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          UPDATE_BRANCH: auto-update-${{ steps.latest.outputs.version }}
+        run: gh workflow run test-snap-can-build.yml --ref "$UPDATE_BRANCH"
