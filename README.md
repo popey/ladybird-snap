@@ -123,6 +123,23 @@ docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
 ## Packaging and release updates
 
+The [release updater](.github/workflows/sync-version-with-upstream.yml) checks
+GitHub's latest published upstream release daily at 10:00 UTC and can also be
+run manually from Actions. It opens a version-specific PR updating all three
+release pins, including the commit resolved from the upstream tag. Repeated
+checks reuse the PR; matching versions do nothing. Downgrades, moved tags and
+unexpected recipe layouts fail for manual review.
+
+Enable **Settings → Actions → General → Allow GitHub Actions to create and
+approve pull requests** for the repository. No extra token secret is required.
+The updater uses `GITHUB_TOKEN` and explicitly dispatches the existing build
+and smoke-test workflow on each created or updated PR branch. This ensures CI
+runs automatically despite GitHub's restrictions on bot-triggered PR events.
+The PR body links to its build results and artifacts. The workflow never merges
+PRs or publishes snaps; review the successful checks before merging. To retry a
+failed build without changing the PR, manually run **Build and smoke test snap**
+with the PR branch selected.
+
 The build recipe is [snap/snapcraft.yaml](snap/snapcraft.yaml). To update Ladybird,
 change `version`, `source-tag`, and the expected source commit in `override-build`
 together. Review the [upstream releases](https://github.com/LadybirdBrowser/ladybird/releases)

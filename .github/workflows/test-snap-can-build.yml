@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test smoke-test failure detection
+      - name: Test release updater and smoke-test failure detection
         run: python3 -m unittest discover -s tests -v
 
       - name: Lint workflow
