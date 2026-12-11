@@ -52,7 +52,7 @@ apps:
     extensions: [gpu]
     environment:
       LD_LIBRARY_PATH: $SNAP/usr/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:$SNAP/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
-      XDG_DATA_DIRS: $SNAP/usr/share:/usr/local/share:/usr/share
+      XDG_DATA_DIRS: $SNAP/data-dir:$SNAP/usr/share:/usr/local/share:/usr/share
       FONTCONFIG_PATH: $SNAP/etc/fonts
       FONTCONFIG_FILE: $SNAP/etc/fonts/snap-fonts.conf
       XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
@@ -80,6 +80,10 @@ plugs:
     # Use a writable cache for the bundled fontconfig version. The desktop
     # interface supplies host fonts; don't add a conflicting font-directory layout.
     mount-host-font-cache: false
+  icon-themes:
+    interface: content
+    target: $SNAP/data-dir/icons
+    default-provider: gtk-common-themes
 
 parts:
   ladybird:
