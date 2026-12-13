@@ -53,6 +53,7 @@ apps:
     environment:
       LD_LIBRARY_PATH: $SNAP/usr/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:$SNAP/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
       XDG_DATA_DIRS: $SNAP/data-dir:$SNAP/usr/share:/usr/local/share:/usr/share
+      XCURSOR_PATH: $SNAP/data-dir/icons
       FONTCONFIG_PATH: $SNAP/etc/fonts
       FONTCONFIG_FILE: $SNAP/etc/fonts/snap-fonts.conf
       XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
