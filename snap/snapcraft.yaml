@@ -5,7 +5,7 @@
 # The Store name is not required for a local build/install.
 name: ladybird
 title: Ladybird
-version: '2026.50.2'
+version: '2026.51.0'
 summary: An independent web browser with a new engine
 description: |
   Ladybird is an independent web browser built from scratch, with its own
@@ -91,7 +91,7 @@ parts:
     plugin: nil
     source: https://github.com/LadybirdBrowser/ladybird.git
     source-type: git
-    source-tag: '2026.50.2'
+    source-tag: '2026.51.0'
     source-depth: 1
     build-packages:
       - ca-certificates
@@ -161,7 +161,7 @@ parts:
 
       # Guard against a moved release tag. Update this and both versions above
       # together when packaging a newer release.
-      test "$(git rev-parse HEAD)" = d43b0f6e43e4be440db2fd6a34e4b9d38c64eaf4
+      test "$(git rev-parse HEAD)" = 1f642808437bbb82640466cda88e9be609b08755
 
       # Reuse the release's Ubuntu 24.04 CI setup inside the LXD build instance.
       # It installs Clang 22, libstdc++ 14, recent CMake, Qt build prerequisites,
