@@ -154,6 +154,7 @@ parts:
       - libxkbcommon0
       - libxkbcommon-x11-0
       - libxrender1
+      - libxss1
       - xkb-data
     override-build: |
       set -eu
