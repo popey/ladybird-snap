@@ -169,6 +169,11 @@ parts:
       # Neither Ubuntu 24.04's default Qt nor its default CMake is new enough.
       ./Meta/Docker/ci/install-build-dependencies.sh
 
+      # Ubuntu 24.04 ships Make 4.3. Ladybird's vcpkg ports need both make
+      # and gmake to resolve to GNU Make 4.4 or newer.
+      ./Meta/install-make.sh "$CRAFT_PART_BUILD/gnu-make"
+      export PATH="$CRAFT_PART_BUILD/gnu-make/bin:$PATH"
+
       if [ "$CRAFT_ARCH_BUILD_FOR" = arm64 ]; then
         export VCPKG_FORCE_SYSTEM_BINARIES=1
       fi
