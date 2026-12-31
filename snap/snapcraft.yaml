@@ -5,7 +5,7 @@
 # The Store name is not required for a local build/install.
 name: ladybird
 title: Ladybird
-version: '2026.52.1'
+version: '2026.53.0'
 summary: An independent web browser with a new engine
 description: |
   Ladybird is an independent web browser built from scratch, with its own
@@ -91,7 +91,7 @@ parts:
     plugin: nil
     source: https://github.com/LadybirdBrowser/ladybird.git
     source-type: git
-    source-tag: '2026.52.1'
+    source-tag: '2026.53.0'
     source-depth: 1
     build-packages:
       - ca-certificates
@@ -154,6 +154,7 @@ parts:
       - libxkbcommon0
       - libxkbcommon-x11-0
       - libxrender1
+      - libxss1
       - xkb-data
     override-build: |
       set -eu
@@ -161,13 +162,18 @@ parts:
 
       # Guard against a moved release tag. Update this and both versions above
       # together when packaging a newer release.
-      test "$(git rev-parse HEAD)" = 20fa4e74ebbca7b0db7c9ecd9ccc37f28756c649
+      test "$(git rev-parse HEAD)" = 8c03b3a8aaf0f50875439bf60deeab391c02b66d
 
       # Reuse the release's Ubuntu 24.04 CI setup inside the LXD build instance.
       # It installs Clang 22, libstdc++ 14, recent CMake, Qt build prerequisites,
       # and the checksum-verified Rust toolchain pinned by rust-toolchain.toml.
       # Neither Ubuntu 24.04's default Qt nor its default CMake is new enough.
       ./Meta/Docker/ci/install-build-dependencies.sh
+
+      # Ubuntu 24.04 ships Make 4.3. Ladybird's vcpkg ports need both make
+      # and gmake to resolve to GNU Make 4.4 or newer.
+      ./Meta/install-make.sh "$CRAFT_PART_BUILD/gnu-make"
+      export PATH="$CRAFT_PART_BUILD/gnu-make/bin:$PATH"
 
       if [ "$CRAFT_ARCH_BUILD_FOR" = arm64 ]; then
         export VCPKG_FORCE_SYSTEM_BINARIES=1
